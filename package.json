@@ -1,0 +1,14 @@
+{
+  "name": "fotos-transfer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/relay.test.js tests/zip.test.js",
+    "test:browser": "node tests/browser.mjs",
+    "test:relay": "node tests/miniflare.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "miniflare": "4.20260730.0"
+  }
+}

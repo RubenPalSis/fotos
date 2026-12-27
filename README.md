@@ -1,0 +1,35 @@
+# Fotos Transfer v4
+
+Transferencia cifrada entre dispositivos: https://rubenpalsis.github.io/fotos/
+Relay independiente: https://fotos-transfer-relay.lonebarn7.chatgpt.site/
+
+## Uso
+Abre la web en dos dispositivos y conecta mediante el código de 16 caracteres. Elige la calidad antes de seleccionar archivos:
+- **Rápida** (por defecto): Canvas JPEG, lado máximo 1600 px, calidad inicial 75 %, objetivo ≤450 KiB. Reduce calidad/resolución si es necesario.
+- **Alta calidad**: hasta 2560 px, JPEG inicial 88 %, objetivo 1800 KiB. No amplía imágenes.
+- **Original**: no decodifica ni recodifica. Se conserva el contenido byte a byte.
+
+Los modos comprimidos pueden eliminar EXIF, transparencia y metadatos de cámara; utiliza Original para conservarlos, o para RAW/HEIC que el navegador no pueda decodificar. Canvas y algoritmo de calidad adaptados de AppBoda (solo referencia, no se usa su infraestructura). Si un navegador no soporta la compresión, se envía el original.
+
+Los vídeos se intentan recodificar únicamente cuando el dispositivo admite Canvas captureStream/MediaRecorder y el ahorro estimado con la velocidad medida supera el tiempo de codificación. Mantiene audio cuando se puede capturar; si no, conserva el original. MP4 si el navegador puede grabarlo, si no WebM cuando es compatible. No se intenta una conversión grande que saturaría la memoria, ni si la pestaña queda en segundo plano. Los originales nunca se modifican.
+
+## Protocolo y estabilidad
+AES-GCM en cliente con IV independiente por fragmento y clave derivada del código, HTTPS. Relay R2 guarda sólo bytes cifrados y los metadatos mínimos de enrutamiento. El código de sala es la credencial: compártelo únicamente con la persona adecuada. No se imprimen códigos ni nombres personales en tests.
+- Hasta ocho fotos pequeñas por petición y lotes de transporte de hasta 8 MiB; esto **no** limita el tamaño de una transferencia.
+- Archivos grandes en fragmentos de 4 MiB, hasta tres por archivo y cuatro operaciones simultáneas globales; dos trabajos y un decodificador de imagen.
+- Reintentos con espera exponencial; estado de fragmentos consultable, finalización idempotente y validación de todos los fragmentos. IndexedDB conserva las copias temporales pendientes cuando hay espacio y permite continuar al volver a la misma sala, sin retransmitir los fragmentos confirmados. Si el navegador no permite guardar la cola, mantén la pestaña abierta y reintenta o vuelve a seleccionar los originales. Las salas caducan tras aprox. dos horas sin actividad.
+- Descarga por fragmentos, ZIP64 con CRC32 y escritura directa a archivo/OPFS cuando se dispone de ella. Si el navegador no permite escritura en disco, usa Blob y puede requerir memoria proporcional al tamaño. No se eliminan archivos del relay automáticamente al iniciar una descarga: siguen disponibles durante la vigencia de la sala; conserva los originales hasta verificarlos. No hay límites artificiales de tamaño de archivo, cantidad ni total; existen límites y cuotas del navegador y alojamiento. Mantén el navegador abierto y despierto durante transferencias grandes.
+
+## Desarrollo y pruebas
+Frontend estático (GitHub Pages, rama main); `relay/worker.js` es el código fuente del Worker desplegado mediante Sites, manteniendo el binding R2 BUCKET y el proyecto existentes. No depende de AppBoda ni modifica su base de datos. Desplegar el relay antes del frontend al cambiar el protocolo; v4 es compatible con los clientes v3 (rutas antiguas). Los cambios de backend deben replicarse en el repositorio de origen del Site, construir y validar el artefacto con su manifest original.
+
+```sh
+npm ci
+npm test                       # Worker HTTP, reintentos, ZIP64
+python tests/make-fixtures.py  # genera exclusivamente contenido sintético en /tmp/fotos-fixtures
+npx playwright install chromium
+npm run test:browser           # 32 fotografías, móvil y escritorio, ZIP, vídeo y recuperación
+node tests/video.mjs           # prueba de compresión y audio reales; requiere ffmpeg/ffprobe
+node tests/miniflare.mjs       # R2/Worker en emulador Cloudflare
+```
+Las pruebas del navegador aceptan CHROMIUM (ruta del binario) y FOTOS_FIXTURES. Se requiere Python 3 con Pillow y ffmpeg para generar fixtures y verificar los archivos. Tests de laboratorio con retraso HTTP de 80 ms, no una garantía de velocidad en redes reales. El ensayo comparativo `OLD_WORKER=file:///ruta/v3.mjs node tests/benchmark.mjs` mide las mismas 32 cargas pequeñas con ambos protocolos.
