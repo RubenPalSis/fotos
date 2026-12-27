@@ -17,9 +17,9 @@ try{
   const metas=await(await request('/metadata','POST',JSON.stringify(items.map(x=>x.id)))).json();assert.equal(metas.files.length,8);
   const id=randomBytes(16).toString('hex'),p='/files/'+id,parts=[randomBytes(CHUNK+28),randomBytes(CHUNK+28),randomBytes(28+5)];
   assert.equal((await request(p,'PUT',randomBytes(60),{'X-Size':String(CHUNK*2+5),'X-Sender':sender})).status,201);
-  assert.equal((await request(p+'/chunk/2','PUT',parts[2])).status,200);
+  assert.equal((await request(p+'/chunk/2','POST',parts[2])).status,200);
   assert.equal((await request(p+'/complete','POST')).status,409);
-  const replies=await Promise.all([0,1].map(i=>request(p+'/chunk/'+i,'PUT',parts[i])));assert(replies.every(x=>x.ok));
+  const replies=await Promise.all([0,1].map(i=>request(p+'/chunk/'+i,'POST',parts[i])));assert(replies.every(x=>x.ok));
   assert.equal((await request(p+'/complete','POST')).status,200);
   for(let i=0;i<3;i++)assert.deepEqual(Buffer.from(await(await request(p+'/chunk/'+i)).arrayBuffer()),parts[i]);
   console.log('Worker/Cloudflare R2 local: lote 8, metadatos, fragmentos paralelos, huecos y descarga correcta');

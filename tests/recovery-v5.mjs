@@ -1,0 +1,40 @@
+import {chromium} from 'playwright';
+import {server} from './fixture-server.mjs';
+import assert from 'node:assert/strict';
+import {readFile,stat} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const file=(process.env.FOTOS_FIXTURES||'/tmp/fotos-fixtures')+'/video-big.mp4';assert((await stat(file)).size>64*1024*1024);
+const s=await server({delay:80}),b=await chromium.launch({executablePath:process.env.CHROMIUM,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
+const sender=await b.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});const receiver=await b.newPage({viewport:{width:1280,height:800},acceptDownloads:true});
+await receiver.addInitScript(()=>{window.showSaveFilePicker=undefined});
+const errors=[];for(const p of [sender,receiver])p.on('pageerror',e=>errors.push(e.message));
+const ready=p=>p.waitForFunction(()=>document.querySelector('#code').textContent.length===19&&!document.querySelector('#pick').disabled,{},{timeout:20000});
+const code=p=>p.locator('#code').textContent();
+try{
+ let lost=false;s.stats.failAfter=(m,p,status)=>{if(!lost&&m==='POST'&&p.split('/').filter(Boolean).length===2&&status===201){lost=true;return true}return false};
+ await sender.goto(s.url);await ready(sender);assert(lost);const first=await code(sender);assert(sender.url().endsWith('#'+first.replaceAll('-','')));
+ await sender.locator('#disconnect').click();await sender.waitForFunction(old=>document.querySelector('#code').textContent!==old&&!document.querySelector('#pick').disabled,first,{timeout:20000});const second=await code(sender);assert.notEqual(first,second);
+ await sender.reload();await ready(sender);assert.equal(await code(sender),second,'refresh must keep the new room');
+ await receiver.goto(s.url);await ready(receiver);await receiver.locator('#target').fill(s.url+'/#'+second.replaceAll('-',''));await receiver.locator('#connect').click();await receiver.waitForFunction(c=>document.querySelector('#code').textContent===c&&!document.querySelector('#pick').disabled,second,{timeout:20000});
+ await receiver.locator('#target').fill('AAAAAAAAAAAAAAAA');await receiver.locator('#connect').click();await receiver.waitForFunction(()=>document.querySelector('#message').classList.contains('error'));assert.equal(await code(receiver),second,'failed join preserves room');await receiver.reload();await ready(receiver);assert.equal(await code(receiver),second);
+ console.log('Salas: creación tras respuesta perdida, nueva sala, URL, código y recarga verificados');
+ await sender.locator('input[value=original]').check();let fail=true;s.stats.fail=(m,p)=>fail&&m==='POST'&&p.endsWith('/chunk/1');await sender.locator('#files').setInputFiles(file);
+ await sender.waitForFunction(()=>document.querySelector('#sent .file progress')?.value>0,{},{timeout:45000});await sender.locator('#pause').click();await sender.waitForFunction(()=>document.querySelector('#pause').textContent==='Continuar subidas');
+ await sender.locator('#pause').click();await sender.waitForFunction(()=>!document.querySelector('#recover').classList.contains('hidden'),{},{timeout:90000});
+ const before=s.stats.paths.length,completed=s.stats.paths.filter(([m,p])=>m==='POST'&&p.includes('/chunk/')&&!p.endsWith('/chunk/1'));assert(completed.length>0);
+ fail=false;await sender.reload();await ready(sender);
+ await sender.waitForFunction(()=>document.querySelector('#recoveryHint').textContent.includes('exactamente'),{},{timeout:20000});
+ await sender.locator('#files').setInputFiles(file);await sender.waitForFunction(()=>document.querySelector('#sentCount').textContent==='1 enviados',{},{timeout:180000});
+ await receiver.waitForFunction(()=>document.querySelector('#receivedCount').textContent==='1 archivos',{},{timeout:60000});
+ const after=s.stats.paths.slice(before);assert(!after.some(([m,p])=>m==='POST'&&completed.some(([a,q])=>q===p)),'confirmed chunks must not be sent again');
+ const dl=receiver.waitForEvent('download',{timeout:180000});await receiver.locator('#received button').click();const downloaded=await dl;const hash=b=>createHash('sha256').update(b).digest('hex');assert.equal(hash(await readFile(await downloaded.path())),hash(await readFile(file)));
+ console.log(JSON.stringify({test:'vídeo pesado, pausa, recarga y reselección',bytes:(await stat(file)).size,confirmedChunks:completed.length,repeated:0,sha256:'idéntico'}));
+ // Explicit stop must release room controls and preserve the previous room/data.
+ await sender.locator('input[value=original]').check();await sender.locator('#files').setInputFiles((process.env.FOTOS_FIXTURES||'/tmp/fotos-fixtures')+'/video.mp4');
+ await sender.waitForFunction(()=>!document.querySelector('#stop').classList.contains('hidden'));
+ await sender.locator('#stop').click();await sender.waitForFunction(()=>!document.querySelector('#disconnect').disabled,{},{timeout:20000});
+ await sender.locator('#disconnect').click();await sender.waitForFunction(old=>document.querySelector('#code').textContent!==old&&!document.querySelector('#pick').disabled,second,{timeout:20000});
+ assert.equal(await code(receiver),second);assert.equal(await receiver.locator('#receivedCount').textContent(),'1 archivos');
+ console.log('Detener durante subida libera la creación de otra sala sin borrar la anterior');
+ assert.deepEqual(errors,[]);
+}finally{await b.close();await s.close()}

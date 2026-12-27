@@ -7,13 +7,15 @@ async function setup(t){const s=await server();t.after(()=>s.close());const call
 test('out-of-order chunks, holes rejected, retry idempotency, exact download',async t=>{
   const {call}=await setup(t),size=chunk*2+16,meta=randomBytes(52),parts=[randomBytes(chunk+28),randomBytes(chunk+28),randomBytes(44)],p='/files/'+id;
   assert.equal((await call(p,'PUT',meta,{'X-Size':size,'X-Sender':sender})).status,201);
-  assert.equal((await call(p+'/chunk/2','PUT',parts[2])).status,200);
+  assert.equal((await call(p+'/chunk/2','POST',parts[2])).status,200);
   assert.equal((await call(p+'/complete','POST')).status,409);
   assert.deepEqual((await (await call(p+'/status')).json()).received,[2]);
   assert.equal((await call(p+'/chunk/00','PUT',parts[0])).status,400);
-  const responses=await Promise.all([0,1].map(i=>call(p+'/chunk/'+i,'PUT',parts[i])));assert(responses.every(r=>r.ok));
+  const responses=await Promise.all([0,1].map(i=>call(p+'/chunk/'+i,'POST',parts[i])));assert(responses.every(r=>r.ok));
   assert.equal((await call(p+'/complete','POST')).status,200);
   assert.equal((await call(p+'/complete','POST')).status,200);
+  assert.equal((await call(p+'/chunk/0','POST',parts[0])).status,200);
+  assert.equal((await call(p+'/chunk/1','PUT',parts[1])).status,200);
   assert.equal((await (await call(p,'PUT',meta,{'X-Size':size,'X-Sender':sender})).json()).ready,true);
   for(let i=0;i<3;i++)assert.deepEqual(Buffer.from(await(await call(p+'/chunk/'+i)).arrayBuffer()),parts[i]);
 });

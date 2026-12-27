@@ -31,12 +31,12 @@ try{
   // Alta calidad: verify dimensions, compression and distinct resolution.
   await sender.locator('input[value=high]').check();await sender.locator('#files').setInputFiles(photos[0]);await sent(photos.length+1);await received(photos.length+1);
   // Original video, pause one chunk long enough to exhaust retries, reload to restore.
-  await sender.locator('input[value=original]').check();let fail=true;s.stats.fail=(m,p)=>fail&&m==='PUT'&&p.endsWith('/chunk/1');const start=performance.now();await sender.locator('#files').setInputFiles(video);
+  await sender.locator('input[value=original]').check();let fail=true;s.stats.fail=(m,p)=>fail&&m==='POST'&&p.endsWith('/chunk/1');const start=performance.now();await sender.locator('#files').setInputFiles(video);
   await sender.waitForFunction(()=>!document.querySelector('#recover').classList.contains('hidden'),{},{timeout:60000});
-  const oldPaths=s.stats.paths.slice();const videoId=oldPaths.filter(([m,p])=>m==='PUT'&&p.endsWith('/chunk/1')).at(-1)[1].split('/').at(-3);
-  assert(oldPaths.some(([m,p])=>m==='PUT'&&p.endsWith('/'+videoId+'/chunk/0')));
+  const oldPaths=s.stats.paths.slice();const videoId=oldPaths.filter(([m,p])=>m==='POST'&&p.endsWith('/chunk/1')).at(-1)[1].split('/').at(-3);
+  assert(oldPaths.some(([m,p])=>m==='POST'&&p.endsWith('/'+videoId+'/chunk/0')));
   fail=false;await sender.reload();await ready(sender);await sent(1);await received(photos.length+2);
-  const repeated=s.stats.paths.slice(oldPaths.length).filter(([m,p])=>m==='PUT'&&p.endsWith('/'+videoId+'/chunk/0')).length;assert.equal(repeated,0);
+  const repeated=s.stats.paths.slice(oldPaths.length).filter(([m,p])=>m==='POST'&&p.endsWith('/'+videoId+'/chunk/0')).length;assert.equal(repeated,0);
   const card=receiver.locator('#received .file').filter({hasText:'video.mp4'});const videoDownload=receiver.waitForEvent('download',{timeout:90000});await card.locator('button').click();const receivedVideo=await videoDownload;const hash=b=>createHash('sha256').update(b).digest('hex');assert.equal(hash(await readFile(await receivedVideo.path())),hash(await readFile(video)));
   console.log(JSON.stringify({test:'vídeo original recuperado tras recarga',bytes:(await stat(video)).size,seconds:(performance.now()-start)/1000,repeatedCompletedChunks:repeated,sha256:'idéntico'}));
   // Browser decoder/encoder capabilities and real Canvas modes.

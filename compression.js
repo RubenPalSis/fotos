@@ -55,7 +55,7 @@ function event(target,name,timeout=12000){
  * and fall back to the original for unsupported devices or failed encodes. */
 export async function compressVideo(file,mode,bytesPerSecond,onProgress=()=>{},signal) {
   const cfg=MODES[mode];
-  if(!cfg||!bytesPerSecond||document.hidden||typeof MediaRecorder==='undefined')return file;
+  if(signal?.aborted||!cfg||!bytesPerSecond||document.hidden||typeof MediaRecorder==='undefined')return file;
   const video=document.createElement('video');const capture=video.captureStream||video.mozCaptureStream;
   if(!capture||typeof HTMLCanvasElement.prototype.captureStream!=='function')return file;
   const mime=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
@@ -64,6 +64,7 @@ export async function compressVideo(file,mode,bytesPerSecond,onProgress=()=>{},s
   try{
     video.preload='auto';video.playsInline=true;video.muted=true;
     const loaded=event(video,'loadedmetadata');video.src=url;await loaded;
+    if(signal?.aborted)return file;
     const duration=video.duration;
     if(!Number.isFinite(duration)||duration<=0||!video.videoWidth||!video.videoHeight)return file;
     const outputEstimate=duration*(cfg.videoBitrate+128000)/8;
@@ -100,12 +101,12 @@ export async function compressVideo(file,mode,bytesPerSecond,onProgress=()=>{},s
   }catch{return file}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',abortHandler);document.removeEventListener('visibilitychange',visibilityHandler);cancelAnimationFrame(raf);video.pause();if(recorder?.state==='recording')recorder.stop();for(const t of [...(stream?.getTracks()||[]),...(source?.getTracks()||[])])t.stop();video.removeAttribute('src');video.load();URL.revokeObjectURL(url);if(canvas)canvas.width=canvas.height=0}
 }
-export async function prepare(file,mode,rate,progress){
+export async function prepare(file,mode,rate,progress,signal){
   if(mode==='original')return {file,note:'Original'};
   const photo=file.type.startsWith('image/')||/\.(jpe?g|png|heic|heif|webp|bmp)$/i.test(file.name);
   const video=file.type.startsWith('video/')||/\.(mp4|mov|webm|m4v)$/i.test(file.name);
   try{
-    const out=photo?await compressPhoto(file,mode):video?await compressVideo(file,mode,rate,progress):file;
+    const out=photo?await compressPhoto(file,mode):video?await compressVideo(file,mode,rate,progress,signal):file;
     return {file:out,note:out===file?'Original (sin mejora segura)':'Comprimido'};
   }catch{return {file,note:'Formato no compatible con compresión · Original'}}
 }

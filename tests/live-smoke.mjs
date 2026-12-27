@@ -9,8 +9,8 @@ const open=async b=>Buffer.from(await webcrypto.subtle.decrypt({name:'AES-GCM',i
 async function call(p,m='GET',b,h={}){const r=await fetch(root+p,{method:m,body:b,headers:{Origin:'https://rubenpalsis.github.io',...h},signal:AbortSignal.timeout(180000)});if(!r.ok)throw Error('HTTP '+r.status+' '+await r.text());return r}
 const hash=b=>createHash('sha256').update(b).digest('hex');
 try{
-  const health=await(await fetch(endpoint)).json();assert.equal(health.version,4);
-  await call('','PUT');
+  const health=await(await fetch(endpoint+'/?release=5&t='+Date.now(),{cache:'no-store'})).json();assert.equal(health.version,5);
+  await call('','POST');await call('/presence/'+sender,'POST');
   const sample=await readFile(process.env.FOTOS_SMOKE_PHOTO||'/tmp/fotos-fixtures/compressed.jpg');
   const h=[],parts=[];for(let i=0;i<8;i++){const id=randomBytes(16).toString('hex');ids.push(id);const meta=await seal(Buffer.from(JSON.stringify({name:'test-'+i+'.jpg',size:sample.length,type:'image/jpeg'}))),data=await seal(sample);h.push({id,sender,size:sample.length,metaLength:meta.length});parts.push(meta,data)}
   const encoded=Buffer.from(JSON.stringify(h)),prefix=Buffer.alloc(4);prefix.writeUInt32BE(encoded.length);
@@ -18,7 +18,7 @@ try{
   const downloaded=await Promise.all(ids.map(async id=>open(Buffer.from(await(await call('/files/'+id+'/chunk/0')).arrayBuffer()))));assert(downloaded.every(b=>hash(b)===hash(sample)));
   const video=await readFile(process.env.FOTOS_SMOKE_VIDEO||'/tmp/fotos-fixtures/video.mp4'),id=randomBytes(16).toString('hex');ids.push(id);const p='/files/'+id,chunk=4*1024*1024,count=Math.ceil(video.length/chunk),start=performance.now();
   await call(p,'PUT',await seal(Buffer.from(JSON.stringify({name:'test.mp4',size:video.length,type:'video/mp4'}))),{'X-Size':String(video.length),'X-Sender':sender});
-  for(let i=0;i<count;i+=3)await Promise.all(Array.from({length:Math.min(count-i,3)},(_,n)=>i+n).reverse().map(async j=>call(p+'/chunk/'+j,'PUT',await seal(video.subarray(j*chunk,(j+1)*chunk)))));
+  for(let i=0;i<count;i+=3)await Promise.all(Array.from({length:Math.min(count-i,3)},(_,n)=>i+n).reverse().map(async j=>call(p+'/chunk/'+j,'POST',await seal(video.subarray(j*chunk,(j+1)*chunk)),{'Content-Type':'text/plain'})));
   await call(p+'/complete','POST');console.log('Producción: vídeo '+video.length+' bytes, '+count+' fragmentos, subida '+((performance.now()-start)/1000).toFixed(2)+' s');
   const digest=createHash('sha256');
   for(let i=0;i<count;i+=3){const group=await Promise.all(Array.from({length:Math.min(count-i,3)},(_,n)=>i+n).map(async j=>open(Buffer.from(await(await call(p+'/chunk/'+j)).arrayBuffer()))));for(const part of group)digest.update(part)}

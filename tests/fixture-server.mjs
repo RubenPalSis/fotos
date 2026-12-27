@@ -16,7 +16,7 @@ export class Bucket {
   async list({prefix='',limit=1000,cursor}={}){const keys=[...this.objects.keys()].filter(k=>k.startsWith(prefix)&&(!cursor||k>cursor)).sort();const page=keys.slice(0,limit);return {objects:await Promise.all(page.map(k=>this.head(k))),truncated:keys.length>page.length,cursor:page.at(-1)}}
 }
 export async function server({delay=0,implementation=worker}={}){
-  const bucket=new Bucket(),stats={requests:0,uploads:0,bytes:0,paths:[],fail:null};const instance=http.createServer(async(req,res)=>{
+  const bucket=new Bucket(),stats={requests:0,uploads:0,bytes:0,paths:[],fail:null,failAfter:null};const instance=http.createServer(async(req,res)=>{
     const u=new URL(req.url,'http://localhost');
     try{
       if(u.pathname.startsWith('/api/')){
@@ -25,7 +25,7 @@ export async function server({delay=0,implementation=worker}={}){
         const pieces=[];for await(const c of req)pieces.push(c);const body=Buffer.concat(pieces);stats.bytes+=body.length;
         if(stats.fail?.(req.method,u.pathname)){res.writeHead(503,{'Content-Type':'application/json'});res.end('{"error":"Fallo temporal de prueba"}');return}
         const request=new Request(u.href,{method:req.method,headers:{...req.headers,origin:ORIGIN},body:/^(GET|HEAD)$/i.test(req.method)?undefined:body});
-        const resp=await implementation.fetch(request,{BUCKET:bucket},{waitUntil:p=>p.catch(()=>{})});res.writeHead(resp.status,Object.fromEntries(resp.headers));res.end(Buffer.from(await resp.arrayBuffer()));return;
+        const resp=await implementation.fetch(request,{BUCKET:bucket},{waitUntil:p=>p.catch(()=>{})});if(stats.failAfter?.(req.method,u.pathname,resp.status)){res.writeHead(503,{'Content-Type':'application/json'});res.end('{"error":"Respuesta perdida de prueba"}');return}res.writeHead(resp.status,Object.fromEntries(resp.headers));res.end(Buffer.from(await resp.arrayBuffer()));return;
       }
       const pathname=u.pathname==='/'?'index.html':u.pathname.slice(1);
       if(!['index.html','app.js','compression.js','journal.js','zip.js','opfs-worker.js'].includes(pathname)){res.writeHead(404);res.end();return}
