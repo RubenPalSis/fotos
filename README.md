@@ -1,7 +1,12 @@
 # Fotos Transfer v5
 
-Transferencia cifrada entre dispositivos: https://rubenpalsis.github.io/fotos/
-Relay independiente: https://fotos-transfer-relay.lonebarn7.chatgpt.site/
+**[Abrir la aplicación](https://rubenpalsis.github.io/fotos/)**
+
+Herramienta web para intercambiar fotos y vídeos entre dispositivos mediante un código de sala, sin modificar los archivos originales. Incluye compresión configurable, cifrado en cliente, transferencia concurrente, recuperación de subidas y descarga conjunta en ZIP.
+
+**Tecnologías:** JavaScript, Canvas, Web Crypto, IndexedDB y Cloudflare R2 mediante un relay independiente.
+
+Relay: https://fotos-transfer-relay.lonebarn7.chatgpt.site/
 
 ## Uso
 Abre la web en dos dispositivos y conecta mediante el código de 16 caracteres. Elige la calidad antes de seleccionar archivos:
@@ -12,6 +17,8 @@ Abre la web en dos dispositivos y conecta mediante el código de 16 caracteres. 
 Los modos comprimidos pueden eliminar EXIF, transparencia y metadatos de cámara; utiliza Original para conservarlos, o para RAW/HEIC que el navegador no pueda decodificar. Canvas y algoritmo de calidad adaptados de AppBoda (solo referencia, no se usa su infraestructura). Si un navegador no soporta la compresión, se envía el original.
 
 Los vídeos se intentan recodificar únicamente cuando el dispositivo admite Canvas captureStream/MediaRecorder y el ahorro estimado con la velocidad medida supera el tiempo de codificación. Mantiene audio cuando se puede capturar; si no, conserva el original. MP4 si el navegador puede grabarlo, si no WebM cuando es compatible. No se intenta una conversión grande que saturaría la memoria, ni si la pestaña queda en segundo plano. Los originales nunca se modifican.
+
+Antes de pulsar «Descargar todos», espera a que el envío termine y comprueba que coincida el número de archivos en ambos dispositivos. El ZIP incluye los archivos recibidos que estaban visibles al iniciar la descarga; los que lleguen después requieren otra descarga. Verifica el archivo descargado antes de borrar copias originales.
 
 ## Protocolo y estabilidad
 AES-GCM en cliente con IV independiente por fragmento y clave derivada del código, HTTPS. Relay R2 guarda sólo bytes cifrados y los metadatos mínimos de enrutamiento. El código de sala es la credencial: compártelo únicamente con la persona adecuada. No se imprimen códigos ni nombres personales en tests.
